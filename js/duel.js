@@ -18,7 +18,7 @@ const Duel = (() => {
 
   /* ---------- 연결 ---------- */
   const code = () => [...crypto.getRandomValues(new Uint8Array(12))].map(n => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join(''), linkOf = id => `${location.origin}${location.pathname}?duel=${id}`, title = document.title;
-  function close() { net?.stop?.(); net?.link.close(); net = null; sess.set(null); document.title = title; }
+  function close() { net?.stop?.(); net?.link.close(); net = null; sess.set(null); document.title = title; band(); }
   function quit() { if (net?.role === 'host') net.room.leave(0); else net?.link.send({ m: 'leave' }); close(); }
   function play(c) { if (net.role === 'host') net.room.cmd(0, c); else net.link.send({ m: 'cmd', c }); }
   const unable = () => { if (Link.can()) return false; note('이 브라우저로는 대결할 수 없다', '<p>크롬, 사파리, 엣지 같은 최신 브라우저로 링크를 열어 보자.</p>'); return true; };
@@ -48,7 +48,7 @@ const Duel = (() => {
   /* 편성 시간: 고칠 때마다 심판에게 알리므로 시간이 다 되면 보이는 그대로 나간다 */
   const tellDeck = set => { if (net.role === 'host') net.room.deck(0, pick(), set); else net.link.send({ m: 'deck', deck: pick(), set }); };
   function choosing(m) {
-    if (B?.vs) go('duel'); document.title = title; const n = net, end = performance.now() + m.left; n.set = m.set[n.me]; n.foeSet = m.set[1 - n.me]; n.asked = false;
+    if (B?.vs) go('duel'); document.title = title; const n = net, end = performance.now() + m.left; n.set = m.set[n.me]; n.foeSet = m.set[1 - n.me]; n.asked = false; band(); tellDeck(false);
     modal('<h2>편성 시간 <span id="pickT"></span></h2><div id="pick"></div>'); drawPick(); let was = 99;
     const id = setInterval(() => { const e = $('#pickT'); if (!e || n !== net) return clearInterval(id); const s = Math.max(0, Math.ceil((end - performance.now()) / 1000)); if (s !== was) { e.textContent = s; e.className = s <= 3 ? 'hurry' : ''; if (s <= 3 && s < was) Sfx.play('tap'); was = s; } }, 100); $('#pickT').textContent = Math.ceil(m.left / 1000);
   }
@@ -59,10 +59,16 @@ const Duel = (() => {
       <p id="pickMsg" aria-live="polite">${net.set ? '상대가 고르는 중…' : `${D2.deck.length} / ${C.DECK}${D2.deck.length < C.DECK ? ' 빈칸은 자동으로 채워진다' : ' 바꾸려면 하나를 눌러 빼자'}${net.foeSet ? '. 상대는 준비 끝!' : ''}`}</p>
       <button class="btn hot" data-act="pickSet" ${off}>${net.set ? '준비 완료' : '준비 끝'}</button>`; paint(e);
   }
+  /* 기다리는 동안에는 창으로 가리지 않고 아래 띠만 띄운다. 편성은 그대로 고칠 수 있고, 시작할 때 choosing()이 최신 편성을 심판에게 알린다 */
+  function band(h, p, share) {
+    const w = $('#wait'), was = w.hidden, html = h ? `<div role="status"><b>${h}</b><small>${p}</small></div><div class="acts">${share ? '<button class="btn small hot" data-act="duelShare">링크 보내기</button>' : ''}<button class="btn small" data-act="duelLeave">취소</button></div>` : '';
+    if (w.dataset.h !== html) { w.innerHTML = html; w.dataset.h = html; } w.hidden = !h; $('#join').hidden = !!h; $('#duel [data-act=duelHome]').disabled = !!h; if (h && was) w.querySelector('button').focus({ preventScroll: true });
+  }
   function waiting() {
-    if (!net || B?.vs) return; const n = net, bye = '<button class="btn" data-act="duelLeave">그만두기</button>';
-    if (n.role === 'host') return note(n.room.both ? '친구가 들어왔다!' : '친구를 기다리는 중', n.room.both ? '<p>친구가 화면을 열면 바로 시작한다.</p>' : `<p>아래 링크를 친구에게 보내자. 친구가 누르면 10초 동안 편성하고 바로 붙는다.</p><p class="link">${linkOf(n.id)}</p>${n.ready === false ? '<p>연결을 준비하지 못했다. 인터넷을 확인해 보자. 계속 다시 시도한다.</p>' : ''}<p><small>이 화면을 닫지 말고 기다리자. 다른 앱에 다녀와도 된다.</small></p>`, `${bye}${n.room.both ? '' : '<button class="btn hot" data-act="duelShare">링크 보내기</button>'}`, null);
-    note(n.up ? '친구와 이어졌다!' : '친구에게 가는 중…', `<p>${n.up ? '친구가 화면을 열면 바로 시작한다.' : { host: '친구가 아직 게임 화면에 없다. 친구가 돌아오면 저절로 시작한다.', blocked: '친구는 있는데 두 기기를 바로 이을 수 없다. 회사나 학교 와이파이라면 휴대폰 데이터로 바꿔 보자. 계속 다시 시도한다.', net: '연결을 준비하지 못했다. 인터넷을 확인해 보자. 계속 다시 시도한다.' }[n.why] || '잠깐만 기다리면 바로 시작한다.'}</p>`, bye, null);
+    if (!net || B?.vs && screen === 'game') return; const n = net; if ($('#modal #pick, #modal .versus, #modal .sum')) closeModal();
+    const bad = '연결을 준비하지 못했다. 인터넷을 확인해 보자. 계속 다시 시도한다.';
+    if (n.role === 'host') return n.room.both ? band('친구가 들어왔다!', '친구가 화면을 열면 시작한다.') : band('친구 대기 중…', n.ready === false ? bad : '기다리는 동안 편성을 바꿔도 된다.', true);
+    band(n.up ? '친구와 이어졌다!' : '친구에게 가는 중…', n.up ? '친구가 화면을 열면 시작한다.' : { host: '친구가 게임 화면에 없다. 돌아오면 저절로 시작한다. 초대를 취소했다면 새 링크를 받자.', blocked: '두 기기를 바로 이을 수 없다. 회사나 학교 와이파이라면 휴대폰 데이터로 바꿔 보자.', net: bad }[n.why] || '잠깐만 기다리면 시작한다.');
   }
   function take(m) {
     if (m.m === 'hello') { net.up = true; net.downAt = null; net.me = m.me; net.win = m.win; if (m.state === 'wait') { if (B?.vs) go('duel'); return waiting(); } if (m.state === 'pick') return choosing(m); begin(m); if (m.end) over(m.end); }
@@ -75,7 +81,7 @@ const Duel = (() => {
     if (m.m === 'gone') { net.left = true; if (net.role === 'guest') net.link.close(); if (!B?.vs) { close(); note('친구가 나갔다', '<p>새 링크로 다시 만나자.</p>'); } else if (ended >= 1.5) result(); }
   }
   function begin(m) { // 처음 시작과 다시 이어 붙기 모두 여기로 온다. 이어 붙을 때는 지난 명령을 빠르게 되짚는다
-    const again = B?.vs && B.seed === m.seed; if (again && ended) return; closeModal(); const b = C.newVersus(m.decks[0], m.decks[1], m.seed); b.me = m.me; b.net = true; b.seed = m.seed; cmds = m.log.slice(); target = late = m.t; hashes.clear(); net.asked = net.left = net.foeOff = false; stall = 0;
+    const again = B?.vs && B.seed === m.seed; if (again && ended) return; band(); closeModal(); const b = C.newVersus(m.decks[0], m.decks[1], m.seed); b.me = m.me; b.net = true; b.seed = m.seed; cmds = m.log.slice(); target = late = m.t; hashes.clear(); net.asked = net.left = net.foeOff = false; stall = 0;
     enter(b, ''); B.openAt = performance.now() + m.wait; while (B.tick < target && !B.over) { apply(); C.step(B); } B.ev.length = 0; if (!again && m.wait > 500) intro();
   }
   function intro() { const s = i => B.p[i].deck.map(c => cv(c.id, 40)).join(''); modal(`<div class="versus"><div><b>나</b><div class="foes">${s(B.me)}</div></div><h2>대</h2><div><b>상대</b><div class="foes">${s(1 - B.me)}</div></div></div><p style="text-align:center">상대 도구: ${C.TOOLS[B.p[1 - B.me].tool].name}</p>`); const b = B; setTimeout(() => { if (B === b && $('#modal .versus')) closeModal(); if (B === b && !ended) say('시작!', 1); }, Math.max(0, B.openAt - performance.now())); }
@@ -119,7 +125,11 @@ const Duel = (() => {
     pickUnit(k) { const i = D2.deck.indexOf(k); if (i >= 0) D2.deck.splice(i, 1); else if (D2.deck.length < C.DECK) D2.deck.push(k); else { Sfx.play('no'); $('#pickMsg').textContent = '다섯이 찼다. 먼저 하나를 눌러 빼자.'; return; } Sfx.play('tap'); keep(); tellDeck(false); drawPick(); $(`#pick [data-v=${k}]`)?.focus({ preventScroll: true }); },
     pickTool(k) { D2.tool = k; Sfx.play('tap'); keep(); tellDeck(false); drawPick(); $(`#pick [data-v=${k}]`)?.focus({ preventScroll: true }); },
     pickSet() { D2.deck = pick().deck; keep(); Sfx.play('up'); net.set = true; drawPick(); tellDeck(true); },
-    async duelShare(_, el) { if (!net) return; const url = linkOf(net.id), touch = matchMedia('(pointer: coarse)').matches; try { if (navigator.share && touch) await navigator.share({ title: '필통 원정대', text: '필통 원정대에서 한 판 붙자!', url }); else { await navigator.clipboard.writeText(url); if (el?.isConnected) el.textContent = '링크를 복사했다'; } } catch (e) { if (e.name !== 'AbortError' && el?.isConnected) el.textContent = '위 링크를 직접 복사하자'; } },
+    async duelShare(_, el) {
+      if (!net) return; const url = linkOf(net.id);
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) try { return await navigator.share({ title: '필통 원정대', text: '필통 원정대에서 한 판 붙자!', url }); } catch (e) { if (e.name === 'AbortError') return; }
+      try { await navigator.clipboard.writeText(url); el = el?.isConnected ? el : $('#wait [data-act=duelShare]'); if (el) el.textContent = '링크를 복사했다'; } catch { if (net && !$('#wait').hidden) note('링크를 복사해 보내자', `<p class="link">${url}</p>`); }
+    },
     duelNew() { host(); if (net && matchMedia('(pointer: coarse)').matches) acts.duelShare(); }, duelLeave() { quit(); closeModal(); go('duel'); }, duelQuit() { paused = false; if (B.net) { quit(); D2.lose++; keep(); } closeModal(); go('duel'); },
     duelBot() { closeModal(); const sd = (Math.random() * 1e9 | 0) + 1; botR = () => Math.random(); const b = C.newVersus(pick(), Bot.deck(botR), sd); b.me = 0; b.net = false; b.openAt = performance.now() + 2800; enter(b, ''); intro(); },
     duelAgain(_, el) { if (!net || net.left) return result(); el.disabled = true; net.asked = true; $('#again').textContent = '상대의 대답을 기다리는 중…'; if (net.role === 'host') net.room.again(0); else net.link.send({ m: 'again' }); },
