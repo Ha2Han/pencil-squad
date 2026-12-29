@@ -45,8 +45,8 @@
 <main id="duel" class="screen page" hidden>
   <header class="bar"><button class="btn small" data-act="duelHome">표지</button><h2>1:1 대전</h2><span id="duelRec"></span></header>
   <div class="scroll">
-    <section id="join"><div class="acts"><button class="btn hot" data-act="duelQuick">바로 붙기</button><button class="btn" data-act="duelNew">방 만들기</button><button class="btn" data-act="duelBot">연습 상대와</button></div>
-      <form id="codeForm"><label for="code">친구 방 번호</label><input id="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="네 자리"><button class="btn">들어가기</button></form></section>
+    <section id="join"><div class="acts"><button class="btn hot" data-act="duelNew">친구 부르기</button><button class="btn" data-act="duelBot">연습 상대와</button></div>
+      <p class="note">링크를 보내면 친구가 누르는 순간 바로 붙는다.</p></section>
     <section><h3>대전 편성 <small id="duelN"></small></h3><p class="note">대전에서는 모든 친구를 같은 레벨로 쓴다. 스테이지 기록과는 상관없다.</p><div id="duelRoster"></div></section>
     <section><h3>필살 도구</h3><div id="duelTools"></div></section>
   </div>
@@ -74,6 +74,8 @@
 <script src="js/art.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/bot.js"></script>
+<script src="js/room.js"></script>
+<script src="js/link.js"></script>
 <script src="js/game.js"></script>
 <script src="js/duel.js"></script>
 </body>

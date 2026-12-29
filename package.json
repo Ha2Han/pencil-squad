@@ -1,11 +1,13 @@
 {
   "name": "pencil-squad",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "필통 원정대: 공책 위 라인 디펜스와 1:1 대전",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "start": "node tools/serve.js --public",
+    "start": "node tools/serve.js",
     "test": "node tools/duel-test.js"
   }
 }
