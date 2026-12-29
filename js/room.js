@@ -1,15 +1,18 @@
 /* 대전 방의 심판. 방을 만든 사람(0번, 왼쪽)의 기기에서 돈다. 화면도 통신도 모른다.
    send(i, 메시지)로 두 사람에게 알리고, 누른 명령만 전한다. 두 화면은 같은 규칙으로 따라 계산한다. */
 const Room = (() => {
-  const C = typeof module !== 'undefined' ? require('./core.js') : Core, LEAVE = 20e3, BATCH = 3, READY = 3500;
+  const C = typeof module !== 'undefined' ? require('./core.js') : Core, LEAVE = 20e3, BATCH = 3, READY = 3500, PICK = 10e3;
   return function make({ send, saved = null, speed = 1, now = Date.now }) {
-    const rand = () => 1 + Math.floor(Math.random() * 2147483646), player = d => ({ deck: d || null, play: null, up: false, gone: now(), again: false, q: [], win: 0, left: false });
-    const r = { state: 'wait', p: [player(), player()], s: null, seed: 0, log: [], buf: [], end: null, at: 0 }; let last = now();
+    const rand = () => 1 + Math.floor(Math.random() * 2147483646), player = d => ({ deck: d || null, play: null, up: false, gone: now(), again: false, set: false, q: [], win: 0, left: false });
+    const r = { state: 'wait', p: [player(), player()], s: null, seed: 0, log: [], buf: [], end: null, at: 0, until: 0 }; let last = now();
     const both = m => { send(0, m); send(1, m); };
     function hello(i) {
       const m = { m: 'hello', me: i, state: r.state, win: r.p.map(p => p.win) };
-      if (r.s) Object.assign(m, { seed: r.seed, decks: r.p.map(p => p.play), t: r.s.tick, log: r.log, wait: Math.max(0, r.at - now()), end: r.end }); send(i, m);
+      if (r.state === 'pick') Object.assign(m, { left: Math.max(0, r.until - now()), set: r.p.map(p => p.set) }); else if (r.s) Object.assign(m, { seed: r.seed, decks: r.p.map(p => p.play), t: r.s.tick, log: r.log, wait: Math.max(0, r.at - now()), end: r.end }); send(i, m);
     }
+    /* 싸우기 전 편성 시간. 둘 다 준비를 마치면 바로, 아니면 시간이 다 됐을 때 시작한다 */
+    function choose() { r.state = 'pick'; r.until = now() + PICK; for (const p of r.p) { p.set = p.again = false; } hello(0); hello(1); }
+    const put = (p, d) => { if (C.okDeck(d)) p.deck = { deck: d.deck.slice(), tool: d.tool }; };
     function begin() {
       r.seed = rand(); for (const p of r.p) { p.play = p.deck; p.again = false; p.q = []; }
       r.s = C.newVersus(r.p[0].play, r.p[1].play, r.seed); r.log = []; r.buf = []; r.end = null; r.at = now() + READY; r.state = 'play'; hello(0); hello(1);
@@ -17,18 +20,21 @@ const Room = (() => {
     function finish(over, why) { r.state = 'over'; r.end = { t: r.s.tick, over, why }; if (over !== 'draw') r.p[over === 'a' ? 0 : 1].win++; both({ m: 'f', t: r.s.tick, c: r.buf }); r.buf = []; both({ m: 'end', ...r.end, win: r.p.map(p => p.win) }); }
     if (saved) { // 방장이 새로고침했을 때: 저장해 둔 명령을 되짚어 그 자리에서 잇는다
       r.p.forEach((p, i) => { p.deck = saved.decks[i]; p.play = saved.plays[i]; p.win = saved.win[i]; });
-      if (saved.seed) { r.seed = saved.seed; r.log = saved.log; r.end = saved.end; r.state = saved.state; r.s = C.newVersus(r.p[0].play, r.p[1].play, r.seed); let k = 0; while (r.s.tick < saved.t && !r.s.over) { while (r.log[k]?.[0] === r.s.tick) { C.command(r.s, r.log[k][1], r.log[k][2]); k++; } C.step(r.s); r.s.ev.length = 0; } r.at = saved.t ? now() - r.s.tick * C.DT * 1000 / speed : now() + READY; last = saved.now; }
+      if (saved.seed) { r.seed = saved.seed; r.log = saved.log; r.end = saved.end; r.state = saved.state === 'pick' ? 'wait' : saved.state; r.s = C.newVersus(r.p[0].play, r.p[1].play, r.seed); let k = 0; while (r.s.tick < saved.t && !r.s.over) { while (r.log[k]?.[0] === r.s.tick) { C.command(r.s, r.log[k][1], r.log[k][2]); k++; } C.step(r.s); r.s.ev.length = 0; } r.at = saved.t ? now() - r.s.tick * C.DT * 1000 / speed : now() + READY; last = saved.now; }
     }
     return {
       get state() { return r.state; }, get both() { return r.p.every(p => p.up); },
       up(i, deck) { const p = r.p[i]; if (deck && r.state !== 'play') { if (!C.okDeck(deck)) return false; p.deck = { deck: deck.deck.slice(), tool: deck.tool }; } if (!p.deck) return false; p.up = true; p.left = false; hello(i); if (r.state === 'play') send(1 - i, { m: 'on' }); return true; },
       down(i) { const p = r.p[i]; if (!p.up) return; p.up = false; p.gone = now(); if (r.state === 'play') send(1 - i, { m: 'off' }); },
-      start() { if (r.state === 'wait' && r.p.every(p => p.up)) begin(); },
+      start() { if (r.state === 'wait' && r.p.every(p => p.up)) choose(); },
+      deck(i, d, set) { if (r.state !== 'pick') return; const p = r.p[i]; put(p, d); if (!set || p.set) return; p.set = true; if (r.p.every(p => p.set && p.up)) begin(); else send(1 - i, { m: 'set' }); },
       cmd(i, c) { if (r.state === 'play' && Number.isInteger(c) && c >= 0 && c <= 6 && r.p[i].q.length < 4) r.p[i].q.push(c); },
-      again(i, deck) { if (r.state !== 'over') return; if (r.p[1 - i].left) return send(i, { m: 'gone' }); if (C.okDeck(deck)) r.p[i].deck = { deck: deck.deck.slice(), tool: deck.tool }; r.p[i].again = true; if (r.p.every(p => p.again)) begin(); else send(1 - i, { m: 'again' }); },
+      again(i) { if (r.state !== 'over') return; if (r.p[1 - i].left) return send(i, { m: 'gone' }); r.p[i].again = true; if (r.p.every(p => p.again)) choose(); else send(1 - i, { m: 'again' }); },
       leave(i) { if (r.state === 'play') finish(i ? 'a' : 'e', 'quit'); r.p[i].left = true; send(1 - i, { m: 'gone' }); },
       tick() {
-        const t = now(), slept = t - last; last = t; if (r.state !== 'play') return;
+        const t = now(), slept = t - last; last = t;
+        if (r.state === 'pick' && t >= r.until) { if (r.p.every(p => p.up)) begin(); else { r.state = 'wait'; hello(0); hello(1); } return; } // 그새 끊겼으면 다시 기다린다
+        if (r.state !== 'play') return;
         if (slept > LEAVE) return finish('e', 'left'); // 방장 기기가 오래 잠들었다
         const want = Math.min(r.s.tick + 90, Math.floor((t - r.at) * speed / 1000 / C.DT));
         while (r.s.tick < want && !r.s.over) {

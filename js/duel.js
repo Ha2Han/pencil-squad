@@ -3,9 +3,10 @@
    심판이 "여기까지 진행해도 된다"(target)와 그 사이 눌린 명령을 보내면 두 화면이 같은 규칙으로 따라 계산한다.
    연습 상대(Bot)와 할 때는 연결 없이 같은 화면을 쓴다. */
 const Duel = (() => {
-  const K2 = KEY + '-vs', me0 = () => { const d = store.get(K2) || {}; return { deck: ['mal', 'mong', 'ja', 'chal', 'beon'], tool: 'rain', win: 0, lose: 0, draw: 0, ...d }; };
+  const BASIC = ['mal', 'mong', 'ja', 'chal', 'beon'], K2 = KEY + '-vs', me0 = () => { const d = store.get(K2) || {}; return { deck: BASIC.slice(), tool: 'rain', win: 0, lose: 0, draw: 0, ...d }; };
   let D2 = me0(), net = null, target = 0, cmds = [], hashes = new Map(), botR = null, late = 0, tapped = 0, stall = 0; if (!Array.isArray(D2.deck)) D2.deck = []; D2.deck = [...new Set(D2.deck)].filter(k => Object.hasOwn(C.UNITS, k)).slice(0, C.DECK); if (!C.TOOLS[D2.tool]) D2.tool = 'rain';
-  const keep = () => store.set(K2, D2), pick = () => ({ deck: D2.deck, tool: D2.tool }), sess = { get() { try { return JSON.parse(sessionStorage.getItem(K2)); } catch { return null; } }, set(v) { try { v ? sessionStorage.setItem(K2, JSON.stringify(v)) : sessionStorage.removeItem(K2); } catch { } } };
+  const keep = () => store.set(K2, D2), pick = () => ({ deck: [...D2.deck, ...BASIC.filter(k => !D2.deck.includes(k))].slice(0, C.DECK), tool: D2.tool }), // 빈칸은 기본 친구로 채운다
+     sess = { get() { try { return JSON.parse(sessionStorage.getItem(K2)); } catch { return null; } }, set(v) { try { v ? sessionStorage.setItem(K2, JSON.stringify(v)) : sessionStorage.removeItem(K2); } catch { } } };
   const note = (h, p, acts = '<button class="btn hot" data-act="close">알겠어</button>', close = () => { }) => modal(`<h2>${h}</h2>${p}<div class="acts">${acts}</div>`, close);
 
   function draw() {
@@ -28,7 +29,7 @@ const Duel = (() => {
       ready(ok) { if (n !== net) return; n.ready = ok; if (n.room.state === 'wait' && !n.room.both) waiting(); },
       join: m => !n.gone && C.okDeck(m.deck) && typeof m.me === 'string' && (!n.foe || n.foe === m.me),
       up(m) { n.foe = m.me; n.seen = !!m.seen; n.room.up(1, m.deck); if (n.room.state === 'wait') { document.title = '친구가 들어왔다!'; Sfx.play('bell'); } n.go(); put(); },
-      msg(m) { if (m.m === 'cmd') n.room.cmd(1, m.c); if (m.m === 'again') n.room.again(1); if (m.m === 'sync') n.room.up(1); if (m.m === 'seen') { n.seen = !!m.on; n.go(); } if (m.m === 'leave') { n.gone = true; if (n.room.state === 'wait') { n.foe = null; n.gone = false; n.room.down(1); waiting(); } else n.room.leave(1); } },
+      msg(m) { if (m.m === 'cmd') n.room.cmd(1, m.c); if (m.m === 'deck') n.room.deck(1, m.deck, m.set === true); if (m.m === 'again') n.room.again(1); if (m.m === 'sync') n.room.up(1); if (m.m === 'seen') { n.seen = !!m.on; n.go(); } if (m.m === 'leave') { n.gone = true; if (n.room.state === 'wait') { n.foe = null; n.gone = false; n.room.down(1); waiting(); } else n.room.leave(1); } },
       down() { n.seen = false; n.room.down(1); if (n.room.state === 'wait') waiting(); },
     });
     n.go = () => { if (n === net && n.seen && !document.hidden && n.room.state === 'wait') { document.title = title; n.room.start(); put(); } }; // 둘 다 화면을 보고 있을 때 시작한다
@@ -39,24 +40,39 @@ const Duel = (() => {
   function guest(id, old) { // 손님: 링크로 들어와 방장이 받을 때까지 계속 두드린다
     if (unable()) return; close(); const n = net = { role: 'guest', id, my: old?.my || code(), me: 1, win: [0, 0], up: false, why: '' }; sess.set({ ...(old || {}), role: 'guest', id, my: n.my }); waiting();
     n.link = Link.guest(id, {
-      up() { n.up = true; n.downAt = null; n.link.send({ m: 'join', me: n.my, deck: D2.deck.length === C.DECK ? pick() : { deck: ['mal', 'mong', 'ja', 'chal', 'beon'], tool: D2.tool }, seen: !document.hidden }); },
+      up() { n.up = true; n.downAt = null; n.link.send({ m: 'join', me: n.my, deck: pick(), seen: !document.hidden }); },
       msg(m) { if (n === net) take(m); }, down() { n.up = false; n.downAt = Date.now(); if (!B?.vs) waiting(); }, away(w) { if (n !== net || n.why === w) return; n.why = w; if (!B?.vs) waiting(); },
     });
   }
   document.addEventListener('visibilitychange', () => { if (!net) return; if (net.role === 'host') net.go(); else net.link.send({ m: 'seen', on: !document.hidden }); });
+  /* 편성 시간: 고칠 때마다 심판에게 알리므로 시간이 다 되면 보이는 그대로 나간다 */
+  const tellDeck = set => { if (net.role === 'host') net.room.deck(0, pick(), set); else net.link.send({ m: 'deck', deck: pick(), set }); };
+  function choosing(m) {
+    if (B?.vs) go('duel'); document.title = title; const n = net, end = performance.now() + m.left; n.set = m.set[n.me]; n.foeSet = m.set[1 - n.me]; n.asked = false;
+    modal('<h2>편성 시간 <span id="pickT"></span></h2><div id="pick"></div>'); drawPick(); let was = 99;
+    const id = setInterval(() => { const e = $('#pickT'); if (!e || n !== net) return clearInterval(id); const s = Math.max(0, Math.ceil((end - performance.now()) / 1000)); if (s !== was) { e.textContent = s; e.className = s <= 3 ? 'hurry' : ''; if (s <= 3 && s < was) Sfx.play('tap'); was = s; } }, 100); $('#pickT').textContent = Math.ceil(m.left / 1000);
+  }
+  function drawPick() {
+    const e = $('#pick'); if (!e) return; const off = net.set ? 'disabled' : '';
+    e.innerHTML = `<div class="picks">${Object.entries(C.UNITS).map(([k, u]) => { const on = D2.deck.includes(k); return `<button class="pickU ${on ? 'in' : ''}" data-act="pickUnit" data-v="${k}" aria-pressed="${on}" ${off}>${cv(k, 40)}<span>${u.name}</span><small>${u.cost}</small></button>`; }).join('')}</div>
+      <div class="pickT">${Object.entries(C.TOOLS).map(([k, x]) => `<button class="btn small" data-act="pickTool" data-v="${k}" aria-pressed="${D2.tool === k}" ${off}>${x.name}</button>`).join('')}</div>
+      <p id="pickMsg" aria-live="polite">${net.set ? '상대가 고르는 중…' : `${D2.deck.length} / ${C.DECK}${D2.deck.length < C.DECK ? ' 빈칸은 자동으로 채워진다' : ' 바꾸려면 하나를 눌러 빼자'}${net.foeSet ? '. 상대는 준비 끝!' : ''}`}</p>
+      <button class="btn hot" data-act="pickSet" ${off}>${net.set ? '준비 완료' : '준비 끝'}</button>`; paint(e);
+  }
   function waiting() {
     if (!net || B?.vs) return; const n = net, bye = '<button class="btn" data-act="duelLeave">그만두기</button>';
-    if (n.role === 'host') return note(n.room.both ? '친구가 들어왔다!' : '친구를 기다리는 중', n.room.both ? '<p>친구가 화면을 열면 바로 시작한다.</p>' : `<p>아래 링크를 친구에게 보내자. 친구가 누르면 바로 대결이 시작된다.</p><p class="link">${linkOf(n.id)}</p>${n.ready === false ? '<p>연결을 준비하지 못했다. 인터넷을 확인해 보자. 계속 다시 시도한다.</p>' : ''}<p><small>이 화면을 닫지 말고 기다리자. 다른 앱에 다녀와도 된다.</small></p>`, `${bye}${n.room.both ? '' : '<button class="btn hot" data-act="duelShare">링크 보내기</button>'}`, null);
+    if (n.role === 'host') return note(n.room.both ? '친구가 들어왔다!' : '친구를 기다리는 중', n.room.both ? '<p>친구가 화면을 열면 바로 시작한다.</p>' : `<p>아래 링크를 친구에게 보내자. 친구가 누르면 10초 동안 편성하고 바로 붙는다.</p><p class="link">${linkOf(n.id)}</p>${n.ready === false ? '<p>연결을 준비하지 못했다. 인터넷을 확인해 보자. 계속 다시 시도한다.</p>' : ''}<p><small>이 화면을 닫지 말고 기다리자. 다른 앱에 다녀와도 된다.</small></p>`, `${bye}${n.room.both ? '' : '<button class="btn hot" data-act="duelShare">링크 보내기</button>'}`, null);
     note(n.up ? '친구와 이어졌다!' : '친구에게 가는 중…', `<p>${n.up ? '친구가 화면을 열면 바로 시작한다.' : { host: '친구가 아직 게임 화면에 없다. 친구가 돌아오면 저절로 시작한다.', blocked: '친구는 있는데 두 기기를 바로 이을 수 없다. 회사나 학교 와이파이라면 휴대폰 데이터로 바꿔 보자. 계속 다시 시도한다.', net: '연결을 준비하지 못했다. 인터넷을 확인해 보자. 계속 다시 시도한다.' }[n.why] || '잠깐만 기다리면 바로 시작한다.'}</p>`, bye, null);
   }
   function take(m) {
-    if (m.m === 'hello') { net.up = true; net.downAt = null; net.me = m.me; net.win = m.win; if (m.state === 'wait') return waiting(); begin(m); if (m.end) over(m.end); }
+    if (m.m === 'hello') { net.up = true; net.downAt = null; net.me = m.me; net.win = m.win; if (m.state === 'wait') { if (B?.vs) go('duel'); return waiting(); } if (m.state === 'pick') return choosing(m); begin(m); if (m.end) over(m.end); }
     if (m.m === 'f') { target = m.t; for (const c of m.c) if (c[0] >= late) cmds.push(c); if (m.h != null) hashes.set(m.t, m.h); }
     if (m.m === 'end') { net.win = m.win; over(m); }
     if (m.m === 'full') { close(); if (B?.vs) go('duel'); return note('들어갈 수 없는 방', '<p>이미 다른 사람과 붙고 있거나 끝난 방이다. 친구에게 새 링크를 받자.</p>'); }
+    if (m.m === 'set') { net.foeSet = true; drawPick(); }
     if (m.m === 'on') net.foeOff = false; if (m.m === 'off') net.foeOff = true;
     if (m.m === 'again' && ended >= 1.5 && !net.asked) { const p = $('#again'); if (p) p.textContent = '상대가 한 판 더 하자고 한다!'; }
-    if (m.m === 'gone') { net.left = true; if (net.role === 'guest') net.link.close(); if (!B?.vs) { close(); note('친구가 방을 닫았다', '<p>새 링크를 받아 다시 들어가자.</p>'); } else if (ended >= 1.5) result(); }
+    if (m.m === 'gone') { net.left = true; if (net.role === 'guest') net.link.close(); if (!B?.vs) { close(); note('친구가 나갔다', '<p>새 링크로 다시 만나자.</p>'); } else if (ended >= 1.5) result(); }
   }
   function begin(m) { // 처음 시작과 다시 이어 붙기 모두 여기로 온다. 이어 붙을 때는 지난 명령을 빠르게 되짚는다
     const again = B?.vs && B.seed === m.seed; if (again && ended) return; closeModal(); const b = C.newVersus(m.decks[0], m.decks[1], m.seed); b.me = m.me; b.net = true; b.seed = m.seed; cmds = m.log.slice(); target = late = m.t; hashes.clear(); net.asked = net.left = net.foeOff = false; stall = 0;
@@ -100,6 +116,9 @@ const Duel = (() => {
   }
   Object.assign(acts, {
     duelHome() { Sfx.play('page'); go('home'); }, duelUnit(k) { const i = D2.deck.indexOf(k); if (i >= 0) D2.deck.splice(i, 1); else if (D2.deck.length < C.DECK) D2.deck.push(k); else return Sfx.play('no'); Sfx.play('tap'); keep(); draw(); $(`#duelRoster [data-v=${k}]`).focus({ preventScroll: true }); }, duelTool(k) { D2.tool = k; keep(); Sfx.play('tap'); draw(); },
+    pickUnit(k) { const i = D2.deck.indexOf(k); if (i >= 0) D2.deck.splice(i, 1); else if (D2.deck.length < C.DECK) D2.deck.push(k); else { Sfx.play('no'); $('#pickMsg').textContent = '다섯이 찼다. 먼저 하나를 눌러 빼자.'; return; } Sfx.play('tap'); keep(); tellDeck(false); drawPick(); $(`#pick [data-v=${k}]`)?.focus({ preventScroll: true }); },
+    pickTool(k) { D2.tool = k; Sfx.play('tap'); keep(); tellDeck(false); drawPick(); $(`#pick [data-v=${k}]`)?.focus({ preventScroll: true }); },
+    pickSet() { D2.deck = pick().deck; keep(); Sfx.play('up'); net.set = true; drawPick(); tellDeck(true); },
     async duelShare(_, el) { if (!net) return; const url = linkOf(net.id), touch = matchMedia('(pointer: coarse)').matches; try { if (navigator.share && touch) await navigator.share({ title: '필통 원정대', text: '필통 원정대에서 한 판 붙자!', url }); else { await navigator.clipboard.writeText(url); if (el?.isConnected) el.textContent = '링크를 복사했다'; } } catch (e) { if (e.name !== 'AbortError' && el?.isConnected) el.textContent = '위 링크를 직접 복사하자'; } },
     duelNew() { host(); if (net && matchMedia('(pointer: coarse)').matches) acts.duelShare(); }, duelLeave() { quit(); closeModal(); go('duel'); }, duelQuit() { paused = false; if (B.net) { quit(); D2.lose++; keep(); } closeModal(); go('duel'); },
     duelBot() { closeModal(); const sd = (Math.random() * 1e9 | 0) + 1; botR = () => Math.random(); const b = C.newVersus(pick(), Bot.deck(botR), sd); b.me = 0; b.net = false; b.openAt = performance.now() + 2800; enter(b, ''); intro(); },
