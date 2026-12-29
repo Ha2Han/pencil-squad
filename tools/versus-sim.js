@@ -9,7 +9,7 @@ function match(seed, slips = [.08, .08]) {
   return { d, over: s.over, t: s.t, flips, a: s.a.hp / s.a.max, e: s.e.hp / s.e.max };
 }
 module.exports = { match, rng };
-if (!isMainThread) { const o = []; for (let i = workerData.a; i < workerData.b; i++) o.push(match(i + 1, workerData.slips)); parentPort.postMessage(o); }
+if (!isMainThread && require.main === module) { const o = []; for (let i = workerData.a; i < workerData.b; i++) o.push(match(i + 1, workerData.slips)); parentPort.postMessage(o); }
 else if (require.main === module) (async () => {
   const N = +process.argv[2] || 1500, W = Math.max(2, require('os').cpus().length - 2), t0 = Date.now(), pct = x => (x * 100).toFixed(1) + '%', avg = a => a.reduce((x, y) => x + y, 0) / a.length;
   const all = async (n, slips) => (await Promise.all(Array.from({ length: W }, (_, i) => new Promise((ok, no) => new Worker(__filename, { workerData: { a: i * n / W | 0, b: (i + 1) * n / W | 0, slips } }).on('message', ok).on('error', no))))).flat();

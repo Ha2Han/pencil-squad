@@ -117,7 +117,7 @@ const Core = (() => {
   }
   /* 1:1 대전. 양쪽이 같은 친구, 같은 레벨로 붙는다. 진영별 살림은 s.p[0](왼쪽), s.p[1](오른쪽)에 있다.
      over는 'a'(왼쪽 승), 'e'(오른쪽 승), 'draw' */
-  const VS = { len: 860, hp: 1800, lv: 1, clips: 100, kill: .1, late: 180, end: 270, snap: [.7, .35], snapClips: 250, rain: .75, bell: 1.6 };
+  const VS = { len: 860, hp: 1800, lv: 1, clips: 100, kill: .1, late: 180, end: 270, snap: [.7, .35], snapClips: 250, rain: .75, bell: 1.6, same: 4 };
   /* 대전에서만 바뀌는 수치. 스테이지용 표는 그대로 둔다 */
   const DUEL = Object.fromEntries(Object.entries({
     mong: { hp: 112, atk: 14 }, mal: { hp: 372 }, chal: { atk: 39, hp: 112 }, pin: { hp: 104, atk: 19.2 }, ja: { hp: 320, atk: 38 }, pul: {}, dol: { hp: 220, heal: 56 }, ssak: { hp: 400 }, beon: { atk: 41, hp: 155 }, man: { hp: 1620 },
@@ -152,7 +152,9 @@ const Core = (() => {
     const late = 1 + Math.max(0, Math.floor((s.t - 180) / 30)) * .1; // 너무 길어지면 적이 점점 세진다
     add(s, -1, id, s.L - 10 + rnd(s) * 14, s.S.m * late);
   }
-  const canSummon = (s, i, side = 1) => { const p = own(s, side), c = p.deck[i]; return !!c && !s.over && c.cd <= 0 && c.seal <= 0 && p.clips >= UNITS[c.id].cost && mob(s, side).length < CAP; };
+  /* 대전에서는 같은 친구가 한 번에 VS.same명까지만 나온다. 한 종류만 끝없이 쌓는 것을 막는다 */
+  const alike = (s, i, side = 1) => { const id = own(s, side).deck[i]?.id; return mob(s, side).filter(u => u.hp > 0 && u.id === id).length; }, full = (s, i, side = 1) => !!s.vs && alike(s, i, side) >= VS.same;
+  const canSummon = (s, i, side = 1) => { const p = own(s, side), c = p.deck[i]; return !!c && !full(s, i, side) && !s.over && c.cd <= 0 && c.seal <= 0 && p.clips >= UNITS[c.id].cost && mob(s, side).length < CAP; };
   function summon(s, i, side = 1) {
     if (!canSummon(s, i, side)) return false;
     const p = own(s, side), c = p.deck[i], d = UNITS[c.id], x = 8 + rnd(s) * 10; p.clips -= d.cost; c.cd = d.cd; p.made++; add(s, side, c.id, side > 0 ? x : s.L - x, lvMul(c.lv)); return true;
@@ -242,6 +244,6 @@ const Core = (() => {
     s.shots = s.shots.filter(p => !p.done); if (s.units.some(u => u.hp <= 0)) { const live = u => u.hp > 0; s.units = s.units.filter(live); s.A = s.A.filter(live); s.F = s.F.filter(live); }
     if (s.p && (s.a.hp <= 0 || s.e.hp <= 0 || s.t >= VS.end)) { const d = s.a.hp - s.e.hp || Math.round((s.A.length ? allyFront(s) : 0) - (s.F.length ? s.L - foeFront(s) : 0)); /* 체력이 같으면 더 멀리 나아간 쪽이 이긴다 */ s.over = d > 0 ? 'a' : d < 0 ? 'e' : 'draw'; s.ev.push({ k: 'over' }); }
   }
-  return { DT, UNITS, FOES, TOOLS, BASEUP, CHAPTERS, STAGES, PER, DECK, MAXLV, WMAX, stageId, newSave, cleared, canPlay, lvMul, upCost, baseCost, buyUnit, buyBase, stageReward, par, settle, newBattle, step, summon, canSummon, wallet, canWallet, walletCost, cap, rate, useTool, foeFront, allyFront, VS, DUEL, newVersus, okDeck, command, digest, own, worth };
+  return { DT, UNITS, FOES, TOOLS, BASEUP, CHAPTERS, STAGES, PER, DECK, MAXLV, WMAX, stageId, newSave, cleared, canPlay, lvMul, upCost, baseCost, buyUnit, buyBase, stageReward, par, settle, newBattle, step, summon, canSummon, full, wallet, canWallet, walletCost, cap, rate, useTool, foeFront, allyFront, VS, DUEL, newVersus, okDeck, command, digest, own, worth };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

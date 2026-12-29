@@ -14,7 +14,7 @@ const Bot = (() => {
     if (!danger && p.wl < 6 && C.canWallet(s, side) && mine.length >= p.wl && sum(mine) >= sum(foes) * .8) return 5;
     const front = mine.filter(u => FRONT.includes(u.id)).length, want = front <= mine.length - front + 1, cost = i => C.UNITS[p.deck[i].id].cost;
     if (front >= 2 && !danger) { // 비싼 친구를 위해 잠깐 모은다
-      const best = p.deck.map((_, i) => i).filter(i => p.deck[i].cd <= 0 && cost(i) <= C.cap(p.wl)).sort((a, b) => cost(b) - cost(a))[0];
+      const best = p.deck.map((_, i) => i).filter(i => p.deck[i].cd <= 0 && !C.full(s, i, side) && cost(i) <= C.cap(p.wl)).sort((a, b) => cost(b) - cost(a))[0];
       if (best != null && p.clips < cost(best) && cost(best) < 260 + p.wl * 70) return -1;
     }
     const list = can.filter(i => p.deck[i].id !== 'dol' || mine.length > 3 && mine.filter(u => u.id === 'dol').length < 2).sort((a, b) => cost(b) - cost(a));

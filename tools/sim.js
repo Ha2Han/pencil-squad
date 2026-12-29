@@ -55,7 +55,7 @@ function campaign(kind, ban, seed) {
   } return out;
 }
 module.exports = { battle, shop, act, rng };
-if (require.main !== module && isMainThread) return;
+if (require.main !== module) return;
 if (!isMainThread) { const { kind, ban, a, b } = workerData, r = []; for (let i = a; i < b; i++) r.push(campaign(kind, ban, i + 1)); parentPort.postMessage(r); }
 else (async () => {
   const N = +process.argv[2] || 12, t0 = Date.now(), avg = a => a.reduce((x, y) => x + y, 0) / a.length;

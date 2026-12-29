@@ -157,7 +157,7 @@ function hud() {
   setT(H$.aI, 'tr', `scaleX(${(a.hp / a.max).toFixed(3)})`); setT(H$.aB, 'text', '' + a.hp); setT(H$.eI, 'tr', `scaleX(${(en.hp / en.max).toFixed(3)})`); setT(H$.eB, 'text', '' + en.hp); setT(H$.clk, 'text', B.vs ? Duel.clock() : clock(B.t));
   setT(H$.cn, 'text', '' + (p.clips | 0)); setT(H$.cm, 'text', '/' + C.cap(p.wl)); const w = C.walletCost(p.wl); setT(H$.wt, 'text', w == null ? '클립통 최대' : `늘리기 ${w}`); setT(H$.bw, 'cls', 'btn' + (C.canWallet(B, seat()) ? ' can' : ''));
   const ok = p.tc >= 1; setT(H$.ti, 'tr', `scaleX(${p.tc.toFixed(2)})`); setT(H$.bt, 'cls', 'btn' + (ok ? ' can' : '')); setT(H$.ts, 'text', C.TOOLS[p.tool].name);
-  cards.forEach(({ b, i }, k) => { const c = p.deck[k], u = C.UNITS[c.id]; setT(i, 'tr', `scaleY(${(c.cd / u.cd).toFixed(2)})`); setT(b, 'cls', 'card' + (p.clips < u.cost ? ' poor' : c.cd <= 0 ? ' ready' : '') + (c.seal > 0 ? ' seal' : '') + (B.vs && Duel.sent(k) ? ' sent' : '')); }); if (B.vs) Duel.coach(); else coach();
+  cards.forEach(({ b, i }, k) => { const c = p.deck[k], u = C.UNITS[c.id], full = B.vs && C.full(B, k, B.me ? -1 : 1); setT(i, 'tr', `scaleY(${(c.cd / u.cd).toFixed(2)})`); setT(b, 'cls', 'card' + (full ? ' poor full' : p.clips < u.cost ? ' poor' : c.cd <= 0 ? ' ready' : '') + (c.seal > 0 ? ' seal' : '') + (B.vs && Duel.sent(k) ? ' sent' : '')); }); if (B.vs) Duel.coach(); else coach();
 }
 function drawMini() {
   const w = mini.width, h = mini.height, X = x => 8 * D + (x / B.L) * (w - 16 * D); mg.clearRect(0, 0, w, h); mg.lineCap = 'round'; mg.strokeStyle = '#8f8a96'; mg.lineWidth = 2 * D; mg.beginPath(); mg.moveTo(X(0), h / 2); mg.lineTo(X(B.L), h / 2); mg.stroke();
