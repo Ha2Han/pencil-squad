@@ -88,23 +88,24 @@ function resize() {
 }
 addEventListener('resize', resize);
 /* 대전에서는 내가 어느 자리든 왼쪽에서 오른쪽으로 싸우는 모습으로 뒤집어 그린다. me: 0 왼쪽, 1 오른쪽 */
-const mir = () => !!B.vs && B.me === 1, vX = x => mir() ? B.L - x : x, vS = side => mir() ? -side : side, mine = () => B.vs ? B.p[B.me] : B, seat = () => mir() ? -1 : 1, myBase = () => mir() ? B.e : B.a, foeBase = () => mir() ? B.a : B.e, won = () => B.vs ? B.res === 'win' : B.over === 'win';
+const mir = () => !!B.vs && B.me === 1, vX = x => mir() ? B.L - x : x, vS = side => mir() ? -side : side, mine = () => B.vs ? B.p[B.me] : B.co ? B.q[B.me] : B, seat = () => mir() ? -1 : B.co && B.me ? 2 : 1, pal = u => !!B.co && u.side > 0 && u.by !== seat(), // pal: 협동에서 친구가 부른 병사
+   myBase = () => mir() ? B.e : B.a, foeBase = () => mir() ? B.a : B.e, won = () => B.vs ? B.res === 'win' : B.over === 'win';
 const front = () => { let a = -Infinity, f = Infinity; for (const u of B.units) { const x = vX(u.x); if (vS(u.side) > 0) a = Math.max(a, x); else f = Math.min(f, x); } return [a, f]; };
 function start(i) { enter(C.newBattle(i, V, (Math.random() * 1e9 | 0) + 1), `${C.stageId(i)} ${C.STAGES[i].name}`); }
 function enter(b, title) {
-  go('game'); B = b; $('#bSpeed').hidden = !!B.vs; $('.hp.foe').classList.toggle('rival', !!B.vs); paused = false; acc = 0; fx = []; decals = []; shake = 0; ended = 0; hold = 0; hint = 0; lastAlarm = -9;
+  go('game'); B = b; $('#bSpeed').hidden = !!B.duo; $('.hp.foe').classList.toggle('rival', !!B.vs); paused = false; acc = 0; fx = []; decals = []; shake = 0; ended = 0; hold = 0; hint = 0; lastAlarm = -9;
   $('#cards').innerHTML = Array.from({ length: C.DECK }, (_, k) => { const c = mine().deck[k]; return c ? `<button class="card" data-k="${k}" aria-label="${C.UNITS[c.id].name} 소환, 클립 ${C.UNITS[c.id].cost}"><kbd>${k + 1}</kbd>${cv(c.id, 58)}<i></i><span class="p">${C.UNITS[c.id].cost}</span></button>` : '<div class="card none"></div>'; }).join('');
   paint($('#cards')); cards = [...$('#cards').querySelectorAll('button')].map(b => ({ b, i: b.querySelector('i'), last: '' })); toolIcon(); $('#bSpeed').textContent = opt.speed + '배'; resize(); cam = -90; Sfx.song(0); if (title) say(title, 2.2);
 }
 let cards = [];
 function toolIcon() { const c = $('#bTool canvas'), x = (c.width = c.height = 60, c.style.width = c.style.height = '30px', c.getContext('2d')); x.lineCap = x.lineJoin = 'round'; const tl = mine().tool; if (tl === 'rain') { Art.pencil(x, 20, 50, .7, '#ffcf33'); Art.pencil(x, 40, 57, .7, '#4d8fe0'); } else { x.lineWidth = 5; x.strokeStyle = Art.INK; x.beginPath(); if (tl === 'bell') { x.moveTo(10, 44); x.quadraticCurveTo(18, 36, 18, 24); x.quadraticCurveTo(30, 0, 42, 24); x.quadraticCurveTo(42, 36, 50, 44); x.closePath(); x.fillStyle = '#ffcf33'; x.fill(); x.stroke(); x.beginPath(); x.arc(30, 49, 5, 0, 7); x.fillStyle = Art.INK; x.fill(); } else { x.moveTo(8, 36); x.quadraticCurveTo(30, 28, 52, 34); x.stroke(); x.beginPath(); x.strokeStyle = '#e2453c'; x.moveTo(8, 48); x.quadraticCurveTo(30, 40, 52, 47); x.stroke(); } } }
 const say = (t, d = 2) => fx.push({ k: 'title', t: 0, d, s: t });
-const summon = k => { if (!B || paused || ended) return; if (B.vs) return Duel.press(k); if (C.summon(B, k)) Sfx.play('summon'); else Sfx.play('no'); };
+const summon = k => { if (!B || paused || ended) return; if (B.duo) return Duel.press(k); if (C.summon(B, k)) Sfx.play('summon'); else Sfx.play('no'); };
 $('#cards').addEventListener('click', e => { const b = e.target.closest('button'); if (b) summon(+b.dataset.k); });
-const wallet = () => { if (B?.vs) return Duel.press(5); if (B && !paused && !C.wallet(B)) Sfx.play('no'); }, tool = () => { if (B?.vs) return Duel.press(6); if (B && !paused && !C.useTool(B)) Sfx.play('no'); };
-$('#bWallet').onclick = wallet; $('#bTool').onclick = tool; const pause = () => { if (B?.vs) return Duel.pause(); if (B && !ended && !paused) { paused = true; settings(true); } };
+const wallet = () => { if (B?.duo) return Duel.press(5); if (B && !paused && !C.wallet(B)) Sfx.play('no'); }, tool = () => { if (B?.duo) return Duel.press(6); if (B && !paused && !C.useTool(B)) Sfx.play('no'); };
+$('#bWallet').onclick = wallet; $('#bTool').onclick = tool; const pause = () => { if (B?.duo) return Duel.pause(); if (B && !ended && !paused) { paused = true; settings(true); } };
 $('#bPause').onclick = pause; $('#bSpeed').onclick = () => { opt.speed = opt.speed % 3 + 1; saveOpt(); $('#bSpeed').textContent = opt.speed + '배'; Sfx.play('tap'); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && !(B?.vs && B.net)) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !(B?.duo && B.net)) pause(); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!$('#modal').hidden) { if (onClose) { const f = onClose; closeModal(); f(); } } else pause(); return; }
   if (!$('#modal').hidden && e.key === 'Tab') { const f = [...$('#modal').querySelectorAll('button:not(:disabled)')]; if (!f.length) return; const i = f.indexOf(document.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } return; }
@@ -121,7 +122,7 @@ function events() {
     const u = e.u, us = u && vS(u.side), ux = u && vX(u.x);
     if (e.k === 'hit') { u.fl = .1; put({ k: 'num', d: .6, x: ux, y: -(Art.SIZE[u.id] || 60) + 6, s: e.dmg, c: us > 0 ? '#c93028' : '#2b2a33' }); put({ k: 'pow', d: .16, x: ux + us * 8, y: -26, r: 9 + Math.random() * 6 }); Sfx.play('hit'); }
     else if (e.k === 'strike') { u.st = .26; if (u.d.shot) Sfx.play('shot'); if (u.id === 'beon') { put({ k: 'beam', d: .3, x: ux + us * 34, w: us * (u.d.range - 20), y: -24 }); Sfx.play('beam'); } }
-    else if (e.k === 'die') { if (B.vs && us < 0) put({ k: 'clip', d: .8, x: ux, y: -50, s: '+' + C.worth(B, u) }); if (u.side < 0 && !B.vs) { decals.push({ x: u.x, r: u.d.boss ? 60 : 17, s: u.uid * 31, c: u.id === 'coffee' ? '#7a4a25' : u.id === 'redpen' ? '#b8342c' : Art.BLOT }); if (decals.length > 40) decals.shift(); put({ k: 'clip', d: .8, x: u.x, y: -50, s: '+' + u.d.gold }); for (let i = 0; i < (u.d.boss ? 26 : 7); i++) put({ k: 'bit', d: .6, x: u.x, y: -26, vx: (Math.random() - .5) * 260, vy: -90 - Math.random() * 190, r: 2 + Math.random() * 4, c: Art.BLOT }); Sfx.play('splat'); if (u.d.boss) { shake = 14; say('보스를 지웠다!', 1.8); } } else { for (let i = 0; i < 5; i++) put({ k: 'bit', d: .6, x: ux, y: -26, vx: us * (-40 - Math.random() * 120), vy: -90 - Math.random() * 120, r: 2 + Math.random() * 3, c: '#e0b36a' }); put({ k: 'ghosty', d: .7, x: ux, id: u.id, seed: u.uid, s: us }); Sfx.play('snap'); } }
+    else if (e.k === 'die') { if (B.vs && us < 0) put({ k: 'clip', d: .8, x: ux, y: -50, s: '+' + C.worth(B, u) }); if (u.side < 0 && !B.vs) { decals.push({ x: u.x, r: u.d.boss ? 60 : 17, s: u.uid * 31, c: u.id === 'coffee' ? '#7a4a25' : u.id === 'redpen' ? '#b8342c' : Art.BLOT }); if (decals.length > 40) decals.shift(); put({ k: 'clip', d: .8, x: u.x, y: -50, s: '+' + C.worth(B, u) }); for (let i = 0; i < (u.d.boss ? 26 : 7); i++) put({ k: 'bit', d: .6, x: u.x, y: -26, vx: (Math.random() - .5) * 260, vy: -90 - Math.random() * 190, r: 2 + Math.random() * 4, c: Art.BLOT }); Sfx.play('splat'); if (u.d.boss) { shake = 14; say('보스를 지웠다!', 1.8); } } else { for (let i = 0; i < 5; i++) put({ k: 'bit', d: .6, x: ux, y: -26, vx: us * (-40 - Math.random() * 120), vy: -90 - Math.random() * 120, r: 2 + Math.random() * 3, c: '#e0b36a' }); put({ k: 'ghosty', d: .7, x: ux, id: u.id, seed: u.uid, s: us }); Sfx.play('snap'); } }
     else if (e.k === 'base') { const bs = vS(e.side); if (bs > 0) { flashA = .1; if (B.t - lastAlarm > 3) { lastAlarm = B.t; Sfx.play('alarm'); } } else flashE = .1; put({ k: 'num', d: .6, x: bs > 0 ? -34 : B.L + 34, y: -84 - Math.random() * 14, s: e.dmg, c: bs > 0 ? '#c93028' : '#2b2a33' }); Sfx.play('base'); }
     else if (e.k === 'heal') put({ k: 'num', d: .7, x: ux, y: -64, s: '+' + e.h, c: '#1f7a43' });
     else if (e.k === 'land' && e.p.splash) put({ k: 'puff', d: .3, x: vX(e.p.x1), r: e.p.splash, c: e.p.k === 'glue' ? '#fff3a8' : '#ffffff' });
@@ -129,7 +130,7 @@ function events() {
     else if (e.k === 'rain') { const rx = mir() ? B.L - e.x - e.w : e.x; for (let i = 0; i < 16; i++) put({ k: 'pencil', d: .5 + i * .02, x: rx - 10 + Math.random() * e.w, delay: i * .02, c: ['#ffcf33', '#4d8fe0', '#e2453c', '#3cc274'][i % 4] }); shake = 9; Sfx.play('rain'); }
     else if (e.k === 'zero') { put({ k: 'zero', d: .9, x: e.u.x - 120 }); shake = 8; Sfx.play('boss'); }
     else if (e.k === 'snap') { say(vS(e.side) > 0 ? '필통 뚜껑이 튀어 올랐다!' : '상대 필통 뚜껑이 튀어 올랐다!', 1.6); shake = 12; Sfx.play('boss'); } else if (e.k === 'late') { say('연장전! 클립도 피해도 두 배', 2.4); Sfx.play('bell'); Sfx.song(1); }
-    else if (e.k === 'spawn' || e.k === 'over' && B.vs || e.k === 'wallet' && vS(e.side) < 0) { } else if (e.k === 'wallet' || e.k === 'bell' || e.k === 'line' || e.k === 'seal') Sfx.play(e.k); else if (e.k === 'over') { ended = .001; Sfx.song(null); Sfx.play(B.over === 'win' ? 'win' : 'lose'); shake = 16; }
+    else if (e.k === 'spawn' || e.k === 'over' && B.duo || e.k === 'wallet' && B.duo && e.by !== seat() || e.k === 'round') { } else if (e.k === 'clear') { for (const u of e.us) for (let i = 0; i < 6; i++) put({ k: 'bit', d: .7, x: u.x, y: -26, vx: (Math.random() - .5) * 260, vy: -90 - Math.random() * 190, r: 2 + Math.random() * 4, c: Art.BLOT }); say(B.round + '단계 클리어!', 1.9); shake = 14; Sfx.play('win'); } else if (e.k === 'wallet' || e.k === 'bell' || e.k === 'line' || e.k === 'seal') Sfx.play(e.k); else if (e.k === 'over') { ended = .001; Sfx.song(null); Sfx.play(B.over === 'win' ? 'win' : 'lose'); shake = 16; }
   } B.ev.length = 0;
 }
 function result() {
@@ -154,15 +155,15 @@ const setT = (e, k, v) => { if (e['_' + k] !== v) { e['_' + k] = v; if (k === 't
 const H$ = { aI: $('.hp.ally i'), aB: $('.hp.ally b'), eI: $('.hp.foe i'), eB: $('.hp.foe b'), clk: $('#clock'), cn: $('#clipN'), cm: $('#clipMax'), wt: $('#walletT'), bw: $('#bWallet'), bt: $('#bTool'), ti: $('#bTool i'), ts: $('#bTool span') };
 function hud() {
   const p = mine(), a = myBase(), en = foeBase();
-  setT(H$.aI, 'tr', `scaleX(${(a.hp / a.max).toFixed(3)})`); setT(H$.aB, 'text', '' + a.hp); setT(H$.eI, 'tr', `scaleX(${(en.hp / en.max).toFixed(3)})`); setT(H$.eB, 'text', '' + en.hp); setT(H$.clk, 'text', B.vs ? Duel.clock() : clock(B.t));
+  setT(H$.aI, 'tr', `scaleX(${(a.hp / a.max).toFixed(3)})`); setT(H$.aB, 'text', '' + a.hp); setT(H$.eI, 'tr', `scaleX(${(en.hp / en.max).toFixed(3)})`); setT(H$.eB, 'text', '' + en.hp); setT(H$.clk, 'text', B.duo ? Duel.clock() : clock(B.t));
   setT(H$.cn, 'text', '' + (p.clips | 0)); setT(H$.cm, 'text', '/' + C.cap(p.wl)); const w = C.walletCost(p.wl); setT(H$.wt, 'text', w == null ? '클립통 최대' : `늘리기 ${w}`); setT(H$.bw, 'cls', 'btn' + (C.canWallet(B, seat()) ? ' can' : ''));
   const ok = p.tc >= 1; setT(H$.ti, 'tr', `scaleX(${p.tc.toFixed(2)})`); setT(H$.bt, 'cls', 'btn' + (ok ? ' can' : '')); setT(H$.ts, 'text', C.TOOLS[p.tool].name);
-  cards.forEach(({ b, i }, k) => { const c = p.deck[k], u = C.UNITS[c.id], full = B.vs && C.full(B, k, B.me ? -1 : 1); setT(i, 'tr', `scaleY(${(c.cd / u.cd).toFixed(2)})`); setT(b, 'cls', 'card' + (full ? ' poor full' : p.clips < u.cost ? ' poor' : c.cd <= 0 ? ' ready' : '') + (c.seal > 0 ? ' seal' : '') + (B.vs && Duel.sent(k) ? ' sent' : '')); }); if (B.vs) Duel.coach(); else coach();
+  cards.forEach(({ b, i }, k) => { const c = p.deck[k], u = C.UNITS[c.id], full = B.duo && C.full(B, k, seat()); setT(i, 'tr', `scaleY(${(c.cd / u.cd).toFixed(2)})`); setT(b, 'cls', 'card' + (full ? ' poor full' : p.clips < u.cost ? ' poor' : c.cd <= 0 ? ' ready' : '') + (c.seal > 0 ? ' seal' : '') + (B.duo && Duel.sent(k) ? ' sent' : '')); }); if (B.duo) Duel.coach(); else coach();
 }
 function drawMini() {
   const w = mini.width, h = mini.height, X = x => 8 * D + (x / B.L) * (w - 16 * D); mg.clearRect(0, 0, w, h); mg.lineCap = 'round'; mg.strokeStyle = '#8f8a96'; mg.lineWidth = 2 * D; mg.beginPath(); mg.moveTo(X(0), h / 2); mg.lineTo(X(B.L), h / 2); mg.stroke();
   mg.strokeStyle = Art.INK; mg.lineWidth = 1.5 * D; const a = Math.max(0, cam), b = Math.min(B.L, cam + W / z); mg.strokeRect(X(a) - 3 * D, 2 * D, X(b) - X(a) + 6 * D, h - 4 * D);
-  for (const u of B.units) { mg.beginPath(); mg.arc(X(vX(u.x)), h / 2, (u.d.boss ? 6 : 3.2) * D, 0, 7); mg.fillStyle = vS(u.side) > 0 ? '#2f9e5b' : u.d.boss || B.vs ? '#e2453c' : Art.BLOT; mg.fill(); }
+  for (const u of B.units) { mg.beginPath(); mg.arc(X(vX(u.x)), h / 2, (u.d.boss ? 6 : 3.2) * D, 0, 7); mg.fillStyle = pal(u) ? '#3b7fd0' : vS(u.side) > 0 ? '#2f9e5b' : u.d.boss || B.vs ? '#e2453c' : Art.BLOT; mg.fill(); }
 }
 function text(s, x, y, px, col, outline = '#fdfaf0') { g.font = `700 ${px}px Gaegu,"Malgun Gothic",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = px * .22; g.strokeStyle = outline; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); }
 function drawFx(f, front) {
@@ -184,13 +185,13 @@ function render(dt, alpha) {
   cam = hi < lo ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, cam)); shake = Math.max(0, shake - dt * 30); const sh = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : shake;
   Art.paper(g, ch, W, H, cam, z, gy, B.L); g.save(); g.translate(-cam * z + Math.sin(now * 70) * sh * .5, gy + Math.cos(now * 57) * sh * .5); g.scale(z, z);
   for (const d of decals) Art.splat(g, d.x, 6 + d.s % 16, d.r, d.s, d.c);
-  const rl = B.vs ? B.p[1 - B.me].rally > 0 : false; if (mine().rally > 0 || rl) { g.globalAlpha = .55; g.fillStyle = mine().rally > 0 ? '#ffe14d' : '#ffb3aa'; g.fillRect(-60, 4, B.L + 60, 13); g.globalAlpha = 1; }
+  const rl = B.vs ? B.p[1 - B.me].rally > 0 : false; const ml = C.pow(B, vS(1)).rally > 0; if (ml || rl) { g.globalAlpha = .55; g.fillStyle = ml ? '#ffe14d' : '#ffb3aa'; g.fillRect(-60, 4, B.L + 60, 13); g.globalAlpha = 1; }
   const mb = myBase(), fb = foeBase(); Art.base(g, 1, mb.hp / mb.max, now, flashA > 0); g.save(); g.translate(B.L + 40, 0); if (B.vs) { g.scale(-1, 1); Art.base(g, 1, fb.hp / fb.max, now, flashE > 0, true); } else Art.base(g, -1, fb.hp / fb.max, now, flashE > 0); g.restore();
   for (const f of fx) if (f.x != null) drawFx(f, false);
   const list = B.units.slice().sort((a, b) => (b.d.boss || 0) - (a.d.boss || 0) || a.y - b.y);
   for (const u of list) {
-    const x = vX(u.px + (u.x - u.px) * alpha), y = u.y * 15 - 3, us = vS(u.side), rival = B.vs && us < 0, frozen = C.own(B, -u.side).freeze > 0; if (u.moving && !paused && !frozen) u.an = (u.an || u.uid) + dt * opt.speed * (4 + u.d.spd * .09); u.fl = Math.max(0, (u.fl || 0) - dt); u.st = Math.max(0, (u.st || 0) - dt * opt.speed);
-    if (x < cam - 90 || x > cam + view + 90) continue; g.save(); g.translate(x, y); g.fillStyle = B.vs ? rival ? 'rgba(226,69,60,.4)' : 'rgba(47,158,91,.4)' : 'rgba(40,40,60,.13)'; g.beginPath(); g.ellipse(0, 1, u.d.boss ? 52 : 18, u.d.boss ? 8 : 4, 0, 0, 7); g.fill();
+    const x = vX(u.px + (u.x - u.px) * alpha), y = u.y * 15 - 3, us = vS(u.side), rival = B.vs && us < 0, frozen = C.pow(B, -u.side).freeze > 0; if (u.moving && !paused && !frozen) u.an = (u.an || u.uid) + dt * opt.speed * (4 + u.d.spd * .09); u.fl = Math.max(0, (u.fl || 0) - dt); u.st = Math.max(0, (u.st || 0) - dt * opt.speed);
+    if (x < cam - 90 || x > cam + view + 90) continue; g.save(); g.translate(x, y); g.fillStyle = pal(u) ? 'rgba(59,127,208,.5)' : B.co && us > 0 ? 'rgba(47,158,91,.4)' : B.vs ? rival ? 'rgba(226,69,60,.4)' : 'rgba(47,158,91,.4)' : 'rgba(40,40,60,.13)'; g.beginPath(); g.ellipse(0, 1, u.d.boss ? 52 : 18, u.d.boss ? 8 : 4, 0, 0, 7); g.fill();
     const hop = u.kbT > 0 ? Math.sin(u.kbT / .35 * Math.PI) * (u.d.boss ? 8 : 20) : 0; g.save(); g.translate(0, -hop); if (u.kbT > 0) g.rotate(-us * .22); if (u.age < .25) g.scale(.6 + u.age * 1.6, .6 + u.age * 1.6);
     if (rival) g.scale(-1, 1); Art.actor(g, u.id, { rival, a: u.an || u.uid, k: u.wind > 0 ? -(1 - u.wind / .3) : u.st > 0 ? u.st / .26 : 0, m: u.kbT > 0 || frozen ? 2 : u.wind > 0 || u.st > 0 ? 1 : 0, t: frozen ? 0 : now + u.uid, boil: frozen ? 0 : (boil + u.uid) % 3, seed: u.uid, flash: u.fl > .04, air: !u.moving }); g.restore();
     const top = -(Art.SIZE[u.id] || 62) - 8; if (u.hp < u.max) { const w = u.d.boss ? 90 : 32; g.fillStyle = Art.INK; g.fillRect(-w / 2 - 1.5, top - 1.5, w + 3, 7); g.fillStyle = '#fff'; g.fillRect(-w / 2, top, w, 4); g.fillStyle = us > 0 ? '#3cc274' : '#e2453c'; g.fillRect(-w / 2, top, w * Math.max(0, u.hp / u.max), 4); }
@@ -214,7 +215,7 @@ function frame(ms) {
 function tick(dt) {
   if (B && dt) {
     flashA -= dt; flashE -= dt; for (const f of fx) f.t += dt; fx = fx.filter(f => f.t < f.d);
-    if (!ended && B.vs) Duel.run(dt); else if (!ended) { acc += dt * opt.speed; while (acc >= C.DT && !ended) { acc -= C.DT; C.step(B); events(); } } else { const was = ended; ended += dt; if (was < 1.5 && ended >= 1.5) B.vs ? Duel.result() : result(); }
+    if (!ended && B.duo) Duel.run(dt); else if (!ended) { acc += dt * opt.speed; while (acc >= C.DT && !ended) { acc -= C.DT; C.step(B); events(); } } else { const was = ended; ended += dt; if (was < 1.5 && ended >= 1.5) B.duo ? Duel.result() : result(); }
     if (B) hud();
   } render(dt, ended ? 1 : Math.min(1, acc / C.DT));
 }

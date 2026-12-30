@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=0.6">
+<link rel="stylesheet" href="css/style.css?v=0.7">
 </head>
 <body>
 <canvas id="stage" aria-label="전투 장면"></canvas>
@@ -20,7 +20,7 @@
   <p class="lead">공책 한 줄을 두고 벌이는 잉크와의 전쟁</p>
   <div class="homebtns">
     <button id="bStart" class="btn hot big">시작하기</button>
-    <button class="btn" data-go="duel">1:1 대전</button>
+    <button class="btn" data-go="duel">친구와 함께</button>
     <button id="bSet" class="btn">설정</button>
   </div>
 </main>
@@ -43,11 +43,11 @@
 </main>
 
 <main id="duel" class="screen page" hidden>
-  <header class="bar"><button class="btn small" data-act="duelHome">표지</button><h2>1:1 대전</h2><span id="duelRec"></span></header>
+  <header class="bar"><button class="btn small" data-act="duelHome">표지</button><h2>친구와 함께</h2><span id="duelRec"></span></header>
   <div class="scroll">
-    <section id="join"><div class="acts"><button class="btn hot" data-act="duelNew">친구 부르기</button><button class="btn" data-act="duelBot">연습 상대와</button></div>
-      <p class="note">링크를 보내면 친구가 누르는 순간 편성 시간 10초를 거쳐 바로 붙는다.</p></section>
-    <section><h3>대전 편성 <small id="duelN"></small></h3><p class="note">대전에서는 모든 친구를 같은 레벨로 쓴다. 같은 친구는 한 번에 4명까지만 나온다.</p><div id="duelRoster"></div></section>
+    <section id="join"><div id="mode" class="seg" role="group" aria-label="놀이 고르기"><button class="btn" data-act="duelMode" data-v="vs">1:1 대결</button><button class="btn" data-act="duelMode" data-v="co">무한 협동</button></div><p class="note" id="modeNote"></p>
+      <div class="acts"><button class="btn hot" data-act="duelNew">친구 부르기</button><button class="btn" id="bSolo" data-act="duelBot"></button></div></section>
+    <section><h3>편성 <small id="duelN"></small></h3><p class="note">여기서는 모든 친구를 1레벨부터 쓴다. 같은 친구는 한 번에 4명까지만 나온다.</p><div id="duelRoster"></div></section>
     <section><h3>필살 도구</h3><div id="duelTools"></div></section>
   </div>
   <footer class="bar" id="wait" hidden></footer>
@@ -71,13 +71,13 @@
 </main>
 
 <div id="modal" hidden><section role="dialog" aria-modal="true" tabindex="-1"></section></div>
-<script src="js/core.js?v=0.6"></script>
-<script src="js/art.js?v=0.6"></script>
-<script src="js/audio.js?v=0.6"></script>
-<script src="js/bot.js?v=0.6"></script>
-<script src="js/room.js?v=0.6"></script>
-<script src="js/link.js?v=0.6"></script>
-<script src="js/game.js?v=0.6"></script>
-<script src="js/duel.js?v=0.6"></script>
+<script src="js/core.js?v=0.7"></script>
+<script src="js/art.js?v=0.7"></script>
+<script src="js/audio.js?v=0.7"></script>
+<script src="js/bot.js?v=0.7"></script>
+<script src="js/room.js?v=0.7"></script>
+<script src="js/link.js?v=0.7"></script>
+<script src="js/game.js?v=0.7"></script>
+<script src="js/duel.js?v=0.7"></script>
 </body>
 </html>

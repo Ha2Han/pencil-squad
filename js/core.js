@@ -130,54 +130,78 @@ const Core = (() => {
   const purse = d => ({ clips: VS.clips, wl: 1, rateMul: 1, deck: d.deck.map(id => ({ id, lv: VS.lv, cd: 0, seal: 0 })), tool: d.tool, tc: .35, tLv: 0, rally: 0, freeze: 0, made: 0, kills: 0 });
   function okDeck(d) { return !!d && Array.isArray(d.deck) && d.deck.length === DECK && new Set(d.deck).size === DECK && d.deck.every(k => typeof k === 'string' && Object.hasOwn(UNITS, k)) && typeof d.tool === 'string' && Object.hasOwn(TOOLS, d.tool); }
   function newVersus(a, b, seed = 1) {
-    return { vs: 1, stage: -1, S: { name: '1:1 대전' }, L: VS.len, t: 0, tick: 0, rnd: seed >>> 0 || 1, uid: 0, over: null, ev: [], a: { hp: VS.hp, max: VS.hp }, e: { hp: VS.hp, max: VS.hp }, units: [], A: [], F: [], shots: [], w: [], hurt: [], p: [purse(a), purse(b)] };
+    return { vs: 1, duo: 1, stage: -1, S: { name: '1:1 대전' }, L: VS.len, t: 0, tick: 0, rnd: seed >>> 0 || 1, uid: 0, over: null, ev: [], a: { hp: VS.hp, max: VS.hp }, e: { hp: VS.hp, max: VS.hp }, units: [], A: [], F: [], shots: [], w: [], hurt: [], p: [purse(a), purse(b)] };
+  }
+  /* 무한 협동. 두 사람이 모두 왼쪽에 서고 살림은 s.q[0], s.q[1]에 따로 있다. 명령의 자리 번호는 1(방장)과 2(손님).
+     잉크병을 깨면 REST초 강화 시간이 오고 다음 단계로 넘어간다. 강화 시간도 규칙 안에서 흐르므로 명령만 되짚으면 똑같이 재현된다 */
+  const CO = { hp: 1500, len: 1040, clips: 150, m: .95, gm: 1.2, foe: 900, gf: 1.15, pace: .72, kill: .7, lv: .2, clip: .12, box: .15, heal: .3, rest: 15, lead: 2, pts: 3, bossPts: 5, most: 14, late: 100 };
+  const times = (x, n) => { let r = 1; while (n-- > 0) r *= x; return r; }; // 거듭제곱(**)은 브라우저마다 끝자리가 달라 두 화면이 어긋날 수 있다
+  const coStage = n => { const i = n <= STAGES.length ? n - 1 : PER + (n - 1 - STAGES.length) % (STAGES.length - PER), T = STAGES[i]; return { i, S: { ...T, len: CO.len, m: CO.m * times(CO.gm, n - 1), hp: Math.round(CO.foe * times(CO.gf, n - 1) / 10) * 10, w: T.w.map(w => [w[0], w[1], w[2], w[3], w[4] * CO.pace]) } }; };
+  function newCoop(a, b, seed = 1) {
+    const s = { co: 1, duo: 1, round: 0, rest: 0, box: 0, L: CO.len, t: 0, tick: 0, rnd: seed >>> 0 || 1, uid: 0, over: null, ev: [], a: { hp: CO.hp, max: CO.hp }, e: null, units: [], A: [], F: [], shots: [], rally: 0, freeze: 0, q: [purse(a), purse(b)].map(p => ({ ...p, pts: 0, clip: 0, ok: false })) };
+    coNext(s); return s;
+  }
+  function coNext(s) { // 다음 단계의 잉크병과 무리를 차린다
+    const { i, S } = coStage(++s.round); Object.assign(s, { stage: i, S, t: 0, rest: 0, e: { hp: S.hp, max: S.hp }, units: [], A: [], F: [], shots: [], bossOut: 0, w: S.w.map(w => ({ next: w[1], left: w[2], w })), hurt: S.hurt.map(h => ({ h, done: 0 })) });
+    for (const p of s.q) { p.clips = CO.clips; p.wl = 1; p.ok = false; for (const c of p.deck) c.cd = c.seal = 0; } s.ev.push({ k: 'round' });
+  }
+  function coClear(s) {
+    s.ev.push({ k: 'clear', us: s.F }); const pts = s.S.boss ? CO.bossPts : CO.pts; for (const p of s.q) { p.pts += pts; p.ok = false; }
+    s.units = s.A.slice(); s.F = []; s.shots = []; s.rally = s.freeze = 0; for (const u of s.units) { u.px = u.x; u.kbT = u.wind = u.moving = 0; } s.a.hp = Math.min(s.a.max, s.a.hp + Math.round(s.a.max * CO.heal)); s.rest = CO.rest + CO.lead;
+  }
+  /* 강화 시간 명령: 10~14 친구, 15 클립 자석, 16 튼튼한 필통(함께 쓴다), 17 도구 손질, 20 준비 끝 */
+  function grow(s, side, c) {
+    const p = own(s, side); if (!(s.rest > 0) || s.over || p.ok) return false; if (c === 20) return p.ok = true; if (p.pts < 1) return false;
+    if (c >= 10 && c < 10 + DECK) p.deck[c - 10].lv++; else if (c === 15) p.rateMul = 1 + CO.clip * ++p.clip; else if (c === 16) { s.box++; const m = Math.round(CO.hp * (1 + CO.box * s.box)); s.a.hp += m - s.a.max; s.a.max = m; s.a.hp = Math.min(m, s.a.hp + Math.round(m * .1)); } else if (c === 17) p.tLv++; else return false;
+    p.pts--; return true;
   }
   const NONE = { rally: 0, freeze: 0 }; // 혼자 하는 스테이지의 적은 살림이 없다
-  const own = (s, side) => s.p ? s.p[side > 0 ? 0 : 1] : side > 0 ? s : NONE;
+  const own = (s, side) => s.p ? s.p[side > 0 ? 0 : 1] : side > 0 ? s.q ? s.q[side === 2 ? 1 : 0] : s : NONE;
+  const pow = (s, side) => s.p ? s.p[side > 0 ? 0 : 1] : side > 0 ? s : NONE; // 밑줄과 종은 협동에서 둘이 함께 누린다
   const mob = (s, side) => side > 0 ? s.A : s.F;
-  const worth = (s, u) => s.p ? Math.round(u.d.cost * VS.kill) : u.side < 0 ? u.d.gold : 0; // 쓰러뜨린 쪽이 받는 클립
+  const worth = (s, u) => s.p ? Math.round(u.d.cost * VS.kill) : u.side < 0 ? Math.round(u.d.gold * (s.q ? CO.kill : 1)) : 0; // 쓰러뜨린 쪽이 받는 클립
   /* 대전 명령 한 글자: 0~4 소환, 5 클립통, 6 도구 */
-  function command(s, side, c) { return c === 5 ? wallet(s, side) : c === 6 ? useTool(s, side) : c >= 0 && c < DECK && summon(s, c, side); }
+  function command(s, side, c) { return c >= 10 ? !!s.q && grow(s, side, c) : c === 5 ? wallet(s, side) : c === 6 ? useTool(s, side) : c >= 0 && c < DECK && summon(s, c, side); }
   /* 두 기기의 계산이 같은지 견주는 값 */
-  function digest(s) { let h = 7; const m = x => { h = Math.imul(h ^ Math.round(x * 100), 16777619) >>> 0; }; m(s.tick); m(s.rnd); m(s.a.hp); m(s.e.hp); for (const p of s.p) { m(p.clips); m(p.wl); m(p.tc); } for (const u of s.units) { m(u.uid); m(u.x); m(u.hp); } return h; }
+  function digest(s) { let h = 7; const m = x => { h = Math.imul(h ^ Math.round(x * 100), 16777619) >>> 0; }; m(s.tick); m(s.rnd); m(s.a.hp); m(s.e.hp); if (s.q) { m(s.round); m(s.rest); } for (const p of s.p || s.q) { m(p.clips); m(p.wl); m(p.tc); if (s.q) m(p.pts); } for (const u of s.units) { m(u.uid); m(u.x); m(u.hp); } return h; }
   const rnd = s => { s.rnd = (s.rnd + 0x6D2B79F5) | 0; let t = Math.imul(s.rnd ^ s.rnd >>> 15, 1 | s.rnd); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   function add(s, side, id, x, mul) {
-    const d = s.p ? DUEL[id] : side > 0 ? UNITS[id] : FOES[id], hp = Math.round(d.hp * mul);
+    const d = s.p || s.q && side > 0 ? DUEL[id] : side > 0 ? UNITS[id] : FOES[id], hp = Math.round(d.hp * mul);
     const u = { uid: ++s.uid, side, id, d, x, px: x, hp, max: hp, atk: d.atk * mul, heal: (d.heal || 0) * mul, cd: .15, wind: 0, tgt: 0, kbN: 0, kbT: 0, slow: 0, used: 0, sp: 8, age: 0, y: rnd(s) };
     s.units.push(u); (side > 0 ? s.A : s.F).push(u); s.ev.push({ k: 'spawn', u }); return u;
   }
   function spawnFoe(s, id) {
     const boss = FOES[id].boss; if (boss) { if (s.bossOut) return; s.bossOut = 1; s.ev.push({ k: 'boss', id }); }
     else if (s.F.length >= CAP || s.F.filter(u => u.id === id).length >= (FOES[id].most || CAP)) return; // most: 한 종류가 끝없이 쌓여 뒤집을 수 없게 되는 것을 막는다
-    const late = 1 + Math.max(0, Math.floor((s.t - 180) / 30)) * .1; // 너무 길어지면 적이 점점 세진다
+    const late = 1 + Math.max(0, Math.floor((s.t - (s.q ? CO.late : 180)) / 30)) * .1; // 너무 길어지면 적이 점점 세진다
     add(s, -1, id, s.L - 10 + rnd(s) * 14, s.S.m * late);
   }
   /* 대전에서는 같은 친구가 한 번에 VS.same명까지만 나온다. 한 종류만 끝없이 쌓는 것을 막는다 */
-  const alike = (s, i, side = 1) => { const id = own(s, side).deck[i]?.id; return mob(s, side).filter(u => u.hp > 0 && u.id === id).length; }, full = (s, i, side = 1) => !!s.vs && alike(s, i, side) >= VS.same;
-  const canSummon = (s, i, side = 1) => { const p = own(s, side), c = p.deck[i]; return !!c && !full(s, i, side) && !s.over && c.cd <= 0 && c.seal <= 0 && p.clips >= UNITS[c.id].cost && mob(s, side).length < CAP; };
+  const alike = (s, i, side = 1) => { const id = own(s, side).deck[i]?.id; return mob(s, side).filter(u => u.hp > 0 && u.id === id && (!s.q || u.by === side)).length; }, full = (s, i, side = 1) => !!s.duo && alike(s, i, side) >= VS.same;
+  const canSummon = (s, i, side = 1) => { const p = own(s, side), c = p.deck[i]; return !!c && !full(s, i, side) && !s.over && c.cd <= 0 && c.seal <= 0 && p.clips >= UNITS[c.id].cost && (s.q ? !(s.rest > 0) && s.A.filter(u => u.by === side).length < CO.most : mob(s, side).length < CAP); };
   function summon(s, i, side = 1) {
     if (!canSummon(s, i, side)) return false;
-    const p = own(s, side), c = p.deck[i], d = UNITS[c.id], x = 8 + rnd(s) * 10; p.clips -= d.cost; c.cd = d.cd; p.made++; add(s, side, c.id, side > 0 ? x : s.L - x, lvMul(c.lv)); return true;
+    const p = own(s, side), c = p.deck[i], d = UNITS[c.id], x = 8 + rnd(s) * 10; p.clips -= d.cost; c.cd = d.cd; p.made++; const u = add(s, side > 0 ? 1 : -1, c.id, side > 0 ? x : s.L - x, s.q ? 1 + CO.lv * (c.lv - 1) : lvMul(c.lv)); if (s.q) u.by = side; return true;
   }
-  const canWallet = (s, side = 1) => { const p = own(s, side), c = walletCost(p.wl); return !s.over && c != null && p.clips >= c; };
-  function wallet(s, side = 1) { if (!canWallet(s, side)) return false; const p = own(s, side); p.clips -= walletCost(p.wl); p.wl++; s.ev.push({ k: 'wallet', side }); return true; }
+  const canWallet = (s, side = 1) => { const p = own(s, side), c = walletCost(p.wl); return !s.over && !(s.rest > 0) && c != null && p.clips >= c; };
+  function wallet(s, side = 1) { if (!canWallet(s, side)) return false; const p = own(s, side); p.clips -= walletCost(p.wl); p.wl++; s.ev.push({ k: 'wallet', side: side > 0 ? 1 : -1, by: side }); return true; }
   const foeFront = s => s.units.reduce((m, u) => u.side < 0 && u.x < m ? u.x : m, Infinity);
   const allyFront = s => s.units.reduce((m, u) => u.side > 0 && u.x > m ? u.x : m, -Infinity);
   function useTool(s, side = 1) {
-    const p = own(s, side); if (s.over || p.tc < 1) return false;
-    const pw = (1 + .2 * p.tLv) * (s.p ? VS.rain : 1), f = side > 0 ? foeFront(s) : allyFront(s); // f: 상대 맨 앞줄
+    const p = own(s, side), to = s.q ? s : p; if (s.over || s.rest > 0 || p.tc < 1) return false; if (side > 0) side = 1;
+    const pw = (1 + .2 * p.tLv) * (s.p ? VS.rain : s.q ? Math.sqrt(s.S.m) : 1), f = side > 0 ? foeFront(s) : allyFront(s); // f: 상대 맨 앞줄
     if (p.tool !== 'line' && !Number.isFinite(f)) return false; // 적이 없으면 아껴 둔다
     if (p.tool === 'line' && !mob(s, side).length) return false;
     p.tc = 0;
     if (p.tool === 'rain') { s.ev.push({ k: 'rain', side, x: side > 0 ? f : f - 270, w: 270 }); for (const u of s.units.filter(u => u.side !== side && (u.x - f) * side <= 270)) { hurt(s, u, 75 * pw); if (u.hp > 0) push(u, u.d.boss ? 35 : s.p ? 60 : 90); } }
-    if (p.tool === 'bell') { p.freeze = 3.4 * (1 + .1 * p.tLv) * (s.p ? VS.bell : 1); s.ev.push({ k: 'bell', side }); }
-    if (p.tool === 'line') { p.rally = 8 * (1 + .1 * p.tLv); s.ev.push({ k: 'line', side }); }
+    if (p.tool === 'bell') { to.freeze = 3.4 * (1 + .1 * p.tLv) * (s.p ? VS.bell : 1); s.ev.push({ k: 'bell', side }); }
+    if (p.tool === 'line') { to.rally = 8 * (1 + .1 * p.tLv); s.ev.push({ k: 'line', side }); }
     return true;
   }
   function push(u, dist) { u.kbT = .35; u.kbV = dist / .35; u.wind = 0; }
   function hurt(s, u, dmg) {
     if (u.hp <= 0) return; dmg = Math.max(1, Math.round(dmg)); u.hp -= dmg; s.ev.push({ k: 'hit', u, dmg });
-    if (u.hp <= 0) { if (s.p || u.side < 0) { const p = own(s, -u.side); p.clips = Math.min(cap(p.wl), p.clips + worth(s, u)); p.kills++; } s.ev.push({ k: 'die', u }); return; }
+    if (u.hp <= 0) { if (s.q) { if (u.side < 0) for (const p of s.q) p.clips = Math.min(cap(p.wl), p.clips + worth(s, u)); } else if (s.p || u.side < 0) { const p = own(s, -u.side); p.clips = Math.min(cap(p.wl), p.clips + worth(s, u)); p.kills++; } s.ev.push({ k: 'die', u }); return; }
     const n = Math.floor((1 - u.hp / u.max) * (u.d.kb + 1)); // 체력 구간을 넘을 때마다 밀려난다
     if (n > u.kbN) { u.kbN = n; push(u, u.d.boss ? 70 : 52); if (u.id === 'blot') for (let i = 0; i < 2; i++) { const c = add(s, -1, 'drop', u.x + 10 * i, s.S.m * .8); c.cd = .6; } }
   }
@@ -185,14 +209,14 @@ const Core = (() => {
     const b = side > 0 ? s.a : s.e; if (b.hp <= 0) return; if (s.p && s.t >= VS.late) dmg *= 2; b.hp = Math.max(0, b.hp - Math.round(dmg)); s.ev.push({ k: 'base', side, dmg: Math.round(dmg) });
     if (side < 0) for (const h of s.hurt) if (!h.done && b.hp < b.max * h.h[0]) { h.done = 1; for (let i = 0; i < h.h[2]; i++) spawnFoe(s, h.h[1]); }
     if (s.p) snap(s, side);
-    if (b.hp <= 0 && !s.p) { s.over = side > 0 ? 'lose' : 'win'; s.ev.push({ k: 'over' }); }
+    if (b.hp <= 0 && !s.duo) { s.over = side > 0 ? 'lose' : 'win'; s.ev.push({ k: 'over' }); }
   }
   const gap = (u, o) => (o.x - u.x) * u.side; // 앞쪽이 양수
   const BACK = -26; // 살짝 지나친 적도 때릴 수 있다
   function nearest(s, u) { let b = null, m = u.d.range + .01; for (const o of u.side > 0 ? s.F : s.A) if (o.hp > 0) { const g = gap(u, o); if (g >= BACK && g < m) { m = g; b = o; } } return b; }
   const baseIn = (s, u) => (u.side > 0 ? s.L - u.x : u.x) <= u.d.range + 12;
   function strike(s, u) {
-    const dmg = u.atk * (own(s, u.side).rally > 0 ? 1.6 : 1) * (u.d.first && !u.used ? u.d.first : 1); u.used = 1;
+    const dmg = u.atk * (pow(s, u.side).rally > 0 ? 1.6 : 1) * (u.d.first && !u.used ? u.d.first : 1); u.used = 1;
     s.ev.push({ k: 'strike', u });
     if (u.d.heal) { const o = wounded(s, u); if (o) { const h = Math.min(o.max - o.hp, Math.round(u.heal)); o.hp += h; s.ev.push({ k: 'heal', u: o, h }); } return; }
     const t = nearest(s, u);
@@ -211,12 +235,13 @@ const Core = (() => {
   function special(s, u) { // 보스 고유 행동
     if ((u.sp -= DT) > 0) return;
     if (u.id === 'redpen') { const near = s.units.filter(o => o.side > 0 && u.x - o.x < 260 && o.x < u.x + 30); if (!near.length) return; u.sp = 14; s.ev.push({ k: 'zero', u }); for (const o of near) { hurt(s, o, u.atk * .5); if (o.hp > 0) push(o, 85); } }
-    if (u.id === 'octo') { const free = s.deck.filter(c => c.seal <= 0); if (!free.length) return; u.sp = 9; const c = free[rnd(s) * free.length | 0]; c.seal = 5; s.ev.push({ k: 'seal', i: s.deck.indexOf(c) }); }
+    if (u.id === 'octo') { const deck = s.q ? s.q.flatMap(p => p.deck) : s.deck, free = deck.filter(c => c.seal <= 0); if (!free.length) return; u.sp = 9; const c = free[rnd(s) * free.length | 0]; c.seal = 5; s.ev.push({ k: 'seal', i: deck.indexOf(c) }); }
   }
   function step(s) {
-    if (s.over) return; s.t += DT; s.tick++;
+    if (s.over) return; s.t += DT; s.tick++; if (s.rest > 0) { s.rest -= DT; if (s.rest <= 0 || s.q.every(p => p.ok)) coNext(s); return; }
     const boost = s.p && s.t >= VS.late ? 2 : 1; if (s.p && !s.lateOn && boost > 1) { s.lateOn = 1; s.ev.push({ k: 'late' }); }
-    for (const p of s.p || [s]) {
+    if (s.q) { s.rally = Math.max(0, s.rally - DT); s.freeze = Math.max(0, s.freeze - DT); }
+    for (const p of s.p || s.q || [s]) {
       p.clips = Math.min(cap(p.wl), p.clips + rate(p) * boost * DT); p.tc = Math.min(1, p.tc + DT / TOOLS[p.tool].cd * (1 + .05 * p.tLv));
       p.rally = Math.max(0, p.rally - DT); p.freeze = Math.max(0, p.freeze - DT);
       for (const c of p.deck) { c.cd = Math.max(0, c.cd - DT); c.seal = Math.max(0, c.seal - DT); }
@@ -225,7 +250,7 @@ const Core = (() => {
     const auras = s.units.filter(u => u.d.aura && u.hp > 0);
     const order = s.units.slice(); if (s.p && s.tick & 1) order.reverse(); // 먼저 움직이는 쪽이 유리하지 않게 번갈아 돈다
     for (const u of order) {
-      if (u.hp <= 0) continue; const mine = own(s, u.side), frz = own(s, -u.side).freeze; u.px = u.x; u.age += DT; u.moving = 0;
+      if (u.hp <= 0) continue; const mine = pow(s, u.side), frz = pow(s, -u.side).freeze; u.px = u.x; u.age += DT; u.moving = 0;
       if (u.kbT > 0) { u.kbT -= DT; u.x = Math.min(s.L - 4, Math.max(4, u.x - u.side * u.kbV * DT)); continue; }
       if (frz > 0 && !(u.d.boss && frz < 1.5)) continue;
       u.slow = Math.max(0, u.slow - DT);
@@ -242,8 +267,9 @@ const Core = (() => {
     }
     for (const p of s.shots) { p.t += DT; if (p.t >= p.d) { p.done = 1; land(s, p); if (s.over) return; } }
     s.shots = s.shots.filter(p => !p.done); if (s.units.some(u => u.hp <= 0)) { const live = u => u.hp > 0; s.units = s.units.filter(live); s.A = s.A.filter(live); s.F = s.F.filter(live); }
+    if (s.q) { if (s.e.hp <= 0) coClear(s); else if (s.a.hp <= 0) { s.over = 'lose'; s.ev.push({ k: 'over' }); } }
     if (s.p && (s.a.hp <= 0 || s.e.hp <= 0 || s.t >= VS.end)) { const d = s.a.hp - s.e.hp || Math.round((s.A.length ? allyFront(s) : 0) - (s.F.length ? s.L - foeFront(s) : 0)); /* 체력이 같으면 더 멀리 나아간 쪽이 이긴다 */ s.over = d > 0 ? 'a' : d < 0 ? 'e' : 'draw'; s.ev.push({ k: 'over' }); }
   }
-  return { DT, UNITS, FOES, TOOLS, BASEUP, CHAPTERS, STAGES, PER, DECK, MAXLV, WMAX, stageId, newSave, cleared, canPlay, lvMul, upCost, baseCost, buyUnit, buyBase, stageReward, par, settle, newBattle, step, summon, canSummon, full, wallet, canWallet, walletCost, cap, rate, useTool, foeFront, allyFront, VS, DUEL, newVersus, okDeck, command, digest, own, worth };
+  return { DT, UNITS, FOES, TOOLS, BASEUP, CHAPTERS, STAGES, PER, DECK, MAXLV, WMAX, stageId, newSave, cleared, canPlay, lvMul, upCost, baseCost, buyUnit, buyBase, stageReward, par, settle, newBattle, step, summon, canSummon, full, wallet, canWallet, walletCost, cap, rate, useTool, foeFront, allyFront, VS, DUEL, newVersus, okDeck, command, digest, own, pow, worth, CO, coStage, newCoop };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

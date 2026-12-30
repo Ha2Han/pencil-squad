@@ -1,6 +1,6 @@
 {
   "name": "pencil-squad",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "필통 원정대: 공책 위 라인 디펜스와 1:1 대전",
   "engines": {

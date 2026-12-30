@@ -20,6 +20,8 @@ const Bot = (() => {
     const list = can.filter(i => p.deck[i].id !== 'dol' || mine.length > 3 && mine.filter(u => u.id === 'dol').length < 2).sort((a, b) => cost(b) - cost(a));
     return list.find(i => FRONT.includes(p.deck[i].id) === want) ?? list[0] ?? -1;
   }
-  return { deck, think };
+  /* 무한 협동의 강화 시간: 자주 쓰는 친구와 클립 자석을 섞어 올린다 */
+  function grow(s, side, R) { const p = C.own(s, side); if (p.ok || s.rest > C.CO.rest) return -1; if (p.pts < 1) return 20; const r = R(); return r < .22 ? 15 : r < .34 ? 16 : r < .42 ? 17 : 10 + (R() * C.DECK | 0); }
+  return { deck, think, grow };
 })();
 if (typeof module !== 'undefined') module.exports = Bot;
